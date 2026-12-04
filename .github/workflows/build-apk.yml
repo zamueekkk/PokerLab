@@ -31,8 +31,16 @@ jobs:
           else
             echo "Building from committed source tree"
           fi
+
+          # Fix: SicEntry has no src2 parameter (compile error in zip)
+          if [ -f app/src/main/java/com/pokerlab/SicDefsStats.kt ]; then
+            sed -i 's/, src2 = null//' app/src/main/java/com/pokerlab/SicDefsStats.kt
+            sed -i 's/src2 = null, //' app/src/main/java/com/pokerlab/SicDefsStats.kt
+            echo "Patched SicDefsStats.kt (removed invalid src2)"
+          fi
+
           echo "=== KT sources ==="
-          find app/src/main -name '*.kt' | sort
+          find app/src/main -name '*.kt' | sort | wc -l
 
       - name: Ensure RELEASE build.gradle.kts
         run: |
