@@ -15,32 +15,54 @@ jobs:
       - name: Use source from zip if present
         run: |
           set -x
+          SRC=""
+
           if [ -f "PokerLab_fase2_1_sic.zip" ]; then
             echo "Extracting PokerLab_fase2_1_sic.zip"
             unzip -o PokerLab_fase2_1_sic.zip -d /tmp/pl
-            SRC=$(find /tmp/pl -maxdepth 2 -type d -name 'app' | head -1 | xargs dirname)
-            cp -a "$SRC"/. .
+            SRC=$(find /tmp/pl -maxdepth 3 -type d -name 'app' | head -1 | xargs dirname)
           elif [ -f "files.zip" ]; then
             echo "Extracting files.zip"
             unzip -o files.zip -d /tmp/fz
+
+            # Nested full zip inside files.zip
             if [ -f /tmp/fz/PokerLab_fase2_1_sic.zip ]; then
               unzip -o /tmp/fz/PokerLab_fase2_1_sic.zip -d /tmp/pl
-              SRC=$(find /tmp/pl -maxdepth 2 -type d -name 'app' | head -1 | xargs dirname)
-              cp -a "$SRC"/. .
+              SRC=$(find /tmp/pl -maxdepth 3 -type d -name 'app' | head -1 | xargs dirname)
+            # Project rooted at files/app (common upload layout)
+            elif [ -d /tmp/fz/files/app ]; then
+              SRC=/tmp/fz/files
+            # Project rooted at app/ directly in the zip
+            elif [ -d /tmp/fz/app ]; then
+              SRC=/tmp/fz
+            # PokerLab/app layout
+            elif [ -d /tmp/fz/PokerLab/app ]; then
+              SRC=/tmp/fz/PokerLab
+            else
+              # Fallback: first directory that contains app/
+              SRC=$(find /tmp/fz -maxdepth 4 -type d -name 'app' | head -1 | xargs dirname)
             fi
           else
-            echo "Building from committed source tree"
+            echo "No zip found — building from committed source tree"
           fi
 
-          # Fix: SicEntry has no src2 parameter (compile error in zip)
+          if [ -n "$SRC" ] && [ -d "$SRC/app" ]; then
+            echo "Using source root: $SRC"
+            cp -a "$SRC"/. .
+          else
+            echo "WARNING: could not resolve source root from zip"
+          fi
+
+          # Fix known compile error in older trees
           if [ -f app/src/main/java/com/pokerlab/SicDefsStats.kt ]; then
-            sed -i 's/, src2 = null//' app/src/main/java/com/pokerlab/SicDefsStats.kt
-            sed -i 's/src2 = null, //' app/src/main/java/com/pokerlab/SicDefsStats.kt
-            echo "Patched SicDefsStats.kt (removed invalid src2)"
+            sed -i 's/, src2 = null//' app/src/main/java/com/pokerlab/SicDefsStats.kt || true
+            sed -i 's/src2 = null, //' app/src/main/java/com/pokerlab/SicDefsStats.kt || true
+            echo "Patched SicDefsStats.kt if needed"
           fi
 
           echo "=== KT sources ==="
-          find app/src/main -name '*.kt' | sort | wc -l
+          find app/src/main -name '*.kt' 2>/dev/null | sort
+          find app/src/main -name '*.kt' 2>/dev/null | wc -l
 
       - name: Ensure RELEASE build.gradle.kts
         run: |
@@ -59,8 +81,8 @@ jobs:
                   applicationId = "com.pokerlab"
                   minSdk = 26
                   targetSdk = 35
-                  versionCode = 4
-                  versionName = "2.1-sic"
+                  versionCode = 5
+                  versionName = "2.1-serr"
               }
 
               buildTypes {
@@ -152,7 +174,7 @@ jobs:
       - name: Upload RELEASE APK
         uses: actions/upload-artifact@v4
         with:
-          name: PokerLab-release-2.1-sic
+          name: PokerLab-release-2.1-serr
           path: |
             app/build/outputs/apk/release/*.apk
           retention-days: 30
